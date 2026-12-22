@@ -190,7 +190,7 @@ details[open]>summary::after{content:" –"}
 
 <header class="top"><div class="wrap">
   <span class="logo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="#fff"><path d="M2 20l6-10 4 6 3-4 7 8z"/><circle cx="17" cy="6" r="2.4"/></svg></span>
-  <h1>Hà Giang Đến Đây<small>18–23/12/2026 · 2 người · bản 10</small></h1>
+  <h1>Hà Giang Đến Đây<small>18–23/12/2026 · 2 người · bản 11</small></h1>
   <span class="net" id="net">Có mạng</span>
   <button class="icon-btn" id="gear" aria-label="Cài đặt và đồng bộ"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button>
 </div></header>
@@ -425,13 +425,23 @@ async function idbPut(id,blob){const d=await idb();return new Promise((res,rej)=
 async function idbGet(id){const d=await idb();return new Promise((res)=>{const q=d.transaction("ph").objectStore("ph").get(id);q.onsuccess=()=>res(q.result||null);q.onerror=()=>res(null)})}
 async function addPhotos(files){const out=[];for(const f of files){if(!/^image\//.test(f.type))continue;const bl=await shrink(f);
   if(assets&&navigator.onLine){try{const r=await assets.upload(bl);const u=r.url||("/_blob/"+r.id);if(okUrl(u)){out.push({u});continue}}catch(e){}}
-  try{const id=rid();await idbPut(id,bl);out.push({l:id})}catch(e){toast("Máy này không lưu được ảnh")}}
+  try{const id=rid();await idbPut(id,bl);out.push({l:id});fbPhotoUp(id,bl)}catch(e){toast("Máy này không lưu được ảnh")}}
   return out}
+/* photos on the shared Firebase db: small JPEG as base64 in ph/<id> */
+const LS_PHUP="hg26-phup";let phUp=lsGet(LS_PHUP,{});
+function isFb(){return db&&db.kind==="firebase"}
+function b2u(b){return new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result);f.onerror=()=>r(null);f.readAsDataURL(b)})}
+function smallJpeg(b){return new Promise(res=>{const im=new Image(),u=URL.createObjectURL(b);im.onload=()=>{const m=1024,k=Math.min(1,m/Math.max(im.width,im.height)),c=document.createElement("canvas");c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext("2d").drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);c.toBlob(x=>res(x||b),"image/jpeg",.72)};im.onerror=()=>{URL.revokeObjectURL(u);res(b)};im.src=u})}
+async function fbPhotoUp(id,b){if(!isFb()||phUp[id])return;try{const s=await b2u(await smallJpeg(b));if(!s||s.length>900000)return;await db.doc("ph/"+id).set({d:s,t:Date.now()});phUp[id]=1;lsSet(LS_PHUP,phUp)}catch(e){}}
+async function fbPhotoGet(id){if(!isFb())return null;try{const x=await db.doc("ph/"+id).get();if(!x||!x.d)return null;const r=await fetch(x.d);const b=await r.blob();idbPut(id,b).catch(()=>{});phUp[id]=1;lsSet(LS_PHUP,phUp);return b}catch(e){return null}}
+async function uploadLocalPhotos(){try{const d=await idb();const keys=await new Promise(r=>{const q=d.transaction("ph").objectStore("ph").getAllKeys();q.onsuccess=()=>r(q.result||[]);q.onerror=()=>r([])});
+  for(const k of keys){if(phUp[k])continue;const b=await idbGet(k);if(b)await fbPhotoUp(k,b)}}catch(e){}}
+window.addEventListener("online",()=>{if(isFb())uploadLocalPhotos()});
 const BLANK="data:image/gif;base64,R0lGODlhAQABAAAAACw=";
 function img(ref,cls,alt){if(!ref)return "";if(ref.u&&okUrl(ref.u))return `<img class="${cls||""}" src="${esc(ref.u)}" alt="${esc(alt||"")}" loading="lazy">`;
   if(ref.l)return `<img class="${cls||""}" data-lid="${esc(ref.l)}" src="${objUrls[ref.l]||BLANK}" alt="${esc(alt||"")}">`;return ""}
 function hydrate(root){(root||document).querySelectorAll("img[data-lid]").forEach(async el=>{const id=el.dataset.lid;if(objUrls[id]){el.src=objUrls[id];return}
-  const b=await idbGet(id);if(b){objUrls[id]=URL.createObjectURL(b);el.src=objUrls[id]}else{el.alt="Ảnh lưu trên máy khác";el.style.opacity=.3}})}
+  let b=await idbGet(id);if(!b)b=await fbPhotoGet(id);if(b){objUrls[id]=URL.createObjectURL(b);el.src=objUrls[id]}else{el.alt="Ảnh lưu trên máy khác";el.style.opacity=.3}})}
 function placePhotos(name){const v=sget("p:"+slug(name),null);if(!v)return[];if(Array.isArray(v.photos))return v.photos;if(v.url)return[{u:v.url}];return[]}
 function setPlacePhotos(name,arr){sset("p:"+slug(name),{photos:arr})}
 
@@ -779,6 +789,16 @@ function shareSheet(){if(!db||!sheetSeen||!dataRec||!dataRec.aoa)return;if(sheet
 function flushRemote(){shareSheet();if(!db)return;Object.keys(S).forEach(pushRemote)}
 
 /* ---------- boot ---------- */
+/* Shared online database for the public link. Fill in from Firebase console > Project settings > Your apps > Web app config. */
+const FB_CONFIG=null;
+function attachDb(d){db=d;saveUI();let first=true;
+    d.collection("state").onSnapshot(snap=>{let ch=false;(snap.docs||[]).forEach(doc=>{const x=doc.data?doc.data():doc;if(!x||!x.k)return;remoteT[x.k]=Math.max(remoteT[x.k]||0,x.t||0);
+      if(!S[x.k]||x.t>S[x.k].t){S[x.k]={v:x.v,t:x.t};ch=true}});if(ch){lsSet(LS_STATE,S);if(!$("#layer").innerHTML)render()}if(first){first=false;flushRemote()}},()=>{});
+    // newest sheet copy shared by whoever synced last, so a travel buddy without the Drive connector still gets updates
+    try{d.doc("sheet/latest").onSnapshot(sn=>{sheetSeen=true;const x=sn&&sn.data&&sn.data();if(!x||typeof x.aoa!=="string"||!x.at){shareSheet();return}sheetAt=x.at;
+      if(x.at>(dataRec.fetchedAt||0)+1000){try{setData(JSON.parse(x.aoa),String(x.source||"Google Sheet").replace(/ \(bản chung\)$/,"")+" (bản chung)",x.at)}catch(e){}}else shareSheet()},()=>{})}catch(e){}
+}
+
 (function migrate(){Object.keys(S).filter(k=>k.startsWith("v:")&&S[k].v).forEach(k=>{const v=S[k].v;saveRec(null,{type:"content",kind:"trend",title:v.note||"Video mẫu",place:v.place||"",url:v.url,photos:[],shot:false,at:v.at||Date.now()});sset(k,null)})})();
 const h0=(location.hash||"").slice(1);if(["home","plan","content","money","prep"].includes(h0))tab=h0;
 render();loadWeather();
@@ -786,16 +806,11 @@ setInterval(()=>{if((tab==="home"||tab==="plan")&&!$("#layer").innerHTML)render(
 if(window.claude&&window.claude.use){
   window.claude.use("assets").then(a=>{if(a)assets=a}).catch(()=>{});
   window.claude.use("mcp").then(m=>{if(m){mcp=m;syncNow(false)}}).catch(()=>{});
-  window.claude.use("db").then(d=>{if(!d)return;db=d;saveUI();let first=true;
-    d.collection("state").onSnapshot(snap=>{let ch=false;(snap.docs||[]).forEach(doc=>{const x=doc.data?doc.data():doc;if(!x||!x.k)return;remoteT[x.k]=Math.max(remoteT[x.k]||0,x.t||0);
-      if(!S[x.k]||x.t>S[x.k].t){S[x.k]={v:x.v,t:x.t};ch=true}});if(ch){lsSet(LS_STATE,S);if(!$("#layer").innerHTML)render()}if(first){first=false;flushRemote()}},()=>{});
-    // newest sheet copy shared by whoever synced last, so a travel buddy without the Drive connector still gets updates
-    try{d.doc("sheet/latest").onSnapshot(sn=>{sheetSeen=true;const x=sn&&sn.data&&sn.data();if(!x||typeof x.aoa!=="string"||!x.at){shareSheet();return}sheetAt=x.at;
-      if(x.at>(dataRec.fetchedAt||0)+1000){try{setData(JSON.parse(x.aoa),String(x.source||"Google Sheet").replace(/ \(bản chung\)$/,"")+" (bản chung)",x.at)}catch(e){}}else shareSheet()},()=>{})}catch(e){}
-  }).catch(()=>{});
+  window.claude.use("db").then(d=>{if(d)attachDb(d)}).catch(()=>{});
 }else{
   if("serviceWorker" in navigator&&location.protocol.startsWith("http")){navigator.serviceWorker.register("sw.js",{updateViaCache:"none"}).then(r=>{r.update();document.addEventListener("visibilitychange",()=>{if(!document.hidden)r.update()})}).catch(()=>{});let had=!!navigator.serviceWorker.controller,done=false;navigator.serviceWorker.addEventListener("controllerchange",()=>{if(!had){had=true;return}if(done)return;done=true;const go=()=>location.reload();const f=document.activeElement;if(f&&/INPUT|TEXTAREA|SELECT/.test(f.tagName)){f.addEventListener("blur",go,{once:true})}else go()})}
   if(pref.pubUrl)syncNow(false);
+  if(FB_CONFIG){const sc=document.createElement("script");sc.src="fb.js";sc.onload=()=>{try{const d=HGFB.connect(FB_CONFIG);attachDb(d);uploadLocalPhotos()}catch(e){console.warn(e)}};document.head.appendChild(sc)}
 }
 })();
 </script>
