@@ -789,8 +789,24 @@ function shareSheet(){if(!db||!sheetSeen||!dataRec||!dataRec.aoa)return;if(sheet
 function flushRemote(){shareSheet();if(!db)return;Object.keys(S).forEach(pushRemote)}
 
 /* ---------- boot ---------- */
-/* Shared online database for the public link. Fill in from Firebase console > Project settings > Your apps > Web app config. */
-const FB_CONFIG=null;
+/* Shared online database for the public link: Firebase Realtime Database URL (REST + streaming, no SDK). */
+const FB_URL=null;
+function rtdb(base){base=String(base).replace(/\/+$/,"");const U=p=>base+"/"+p+".json";
+  // values are stored as JSON text so Firebase never drops empty arrays or turns objects into arrays
+  const enc=(p,o)=>p.startsWith("state/")&&o&&"v" in o?{k:o.k,t:o.t,j:JSON.stringify(o.v===undefined?null:o.v)}:o;
+  const dec=o=>o&&typeof o.j==="string"?{k:o.k,t:o.t,v:(()=>{try{return JSON.parse(o.j)}catch(e){return null}})()}:o;
+  const req=(m,p,b)=>fetch(U(p),{method:m,cache:"no-store",headers:b?{"Content-Type":"application/json"}:{},body:b?JSON.stringify(b):undefined}).then(r=>{if(!r.ok)throw {code:"http "+r.status};return r.json()});
+  function stream(p,on,err){let es=null,dead=false;const open=()=>{if(dead)return;es=new EventSource(U(p));
+      const h=e=>{try{const x=JSON.parse(e.data);on(x.path||"/",x.data)}catch(_){}};es.addEventListener("put",h);es.addEventListener("patch",h);
+      es.addEventListener("cancel",()=>{err&&err({code:"denied"})});es.addEventListener("auth_revoked",()=>{err&&err({code:"denied"})});
+      es.onerror=()=>{err&&err({code:"offline"})}};open();return()=>{dead=true;es&&es.close()}}
+  return {kind:"firebase",
+    collection:c=>({onSnapshot:(cb,err)=>stream(c,(path,data)=>{const docs=[];
+        if(path==="/"){if(data&&typeof data==="object")Object.keys(data).forEach(id=>data[id]&&docs.push(dec(data[id])))}
+        else{const seg=path.split("/").filter(Boolean);if(seg.length===1){if(data)docs.push(dec(data))}else{req("GET",c+"/"+seg[0]).then(d=>{if(d)cb({docs:[{data:()=>dec(d)}]})}).catch(()=>{});return}}
+        cb({docs:docs.map(d=>({data:()=>d}))})},err)}),
+    doc:p=>({set:o=>req("PUT",p,enc(p,o)),get:()=>req("GET",p).then(dec),
+      onSnapshot:(cb,err)=>stream(p,()=>{req("GET",p).then(d=>cb({data:()=>dec(d)})).catch(()=>{})},err)})}}
 function attachDb(d){db=d;saveUI();let first=true;
     d.collection("state").onSnapshot(snap=>{let ch=false;(snap.docs||[]).forEach(doc=>{const x=doc.data?doc.data():doc;if(!x||!x.k)return;remoteT[x.k]=Math.max(remoteT[x.k]||0,x.t||0);
       if(!S[x.k]||x.t>S[x.k].t){S[x.k]={v:x.v,t:x.t};ch=true}});if(ch){lsSet(LS_STATE,S);if(!$("#layer").innerHTML)render()}if(first){first=false;flushRemote()}},()=>{});
@@ -810,7 +826,7 @@ if(window.claude&&window.claude.use){
 }else{
   if("serviceWorker" in navigator&&location.protocol.startsWith("http")){navigator.serviceWorker.register("sw.js",{updateViaCache:"none"}).then(r=>{r.update();document.addEventListener("visibilitychange",()=>{if(!document.hidden)r.update()})}).catch(()=>{});let had=!!navigator.serviceWorker.controller,done=false;navigator.serviceWorker.addEventListener("controllerchange",()=>{if(!had){had=true;return}if(done)return;done=true;const go=()=>location.reload();const f=document.activeElement;if(f&&/INPUT|TEXTAREA|SELECT/.test(f.tagName)){f.addEventListener("blur",go,{once:true})}else go()})}
   if(pref.pubUrl)syncNow(false);
-  if(FB_CONFIG){const sc=document.createElement("script");sc.src="fb.js";sc.onload=()=>{try{const d=HGFB.connect(FB_CONFIG);attachDb(d);uploadLocalPhotos()}catch(e){console.warn(e)}};document.head.appendChild(sc)}
+  if(FB_URL){try{attachDb(rtdb(FB_URL));uploadLocalPhotos();window.addEventListener("online",()=>flushRemote())}catch(e){console.warn(e)}}
 }
 })();
 </script>
