@@ -790,7 +790,7 @@ function flushRemote(){shareSheet();if(!db)return;Object.keys(S).forEach(pushRem
 
 /* ---------- boot ---------- */
 /* Shared online database for the public link: Firebase Realtime Database URL (REST + streaming, no SDK). */
-const FB_URL=null;
+const FB_URL="https://hagiang-49cc8-default-rtdb.asia-southeast1.firebasedatabase.app";
 function rtdb(base){base=String(base).replace(/\/+$/,"");const U=p=>base+"/"+p+".json";
   // values are stored as JSON text so Firebase never drops empty arrays or turns objects into arrays
   const enc=(p,o)=>p.startsWith("state/")&&o&&"v" in o?{k:o.k,t:o.t,j:JSON.stringify(o.v===undefined?null:o.v)}:o;
