@@ -130,6 +130,12 @@ h3{font-family:var(--f-display);font-size:1.02rem;font-weight:800;margin:0}
 .li:first-child{border-top:0}
 .li.done .t1{color:var(--muted);text-decoration:line-through}
 .money{width:112px;border:2px solid var(--line);border-radius:11px;padding:5px 9px;background:var(--surface);font-size:.86rem;font-weight:800;font-variant-numeric:tabular-nums;text-align:right}
+.dayh{display:flex;align-items:center;gap:10px;margin:14px 0 4px;padding:8px 12px;border-radius:14px;background:var(--sun-soft);color:var(--fg);font-weight:800;border-left:5px solid var(--pink)}
+.dayh:first-of-type{margin-top:6px}.dayh .dd{font-size:20px;line-height:1;background:var(--pink);color:#fff;padding:6px 8px;border-radius:10px}.dayh b{font-size:16px}
+.cdot{display:inline-block;width:10px;height:10px;border-radius:50%;flex:none}
+.pie{display:flex;align-items:center;gap:14px}.pie svg{width:132px;height:132px;flex:none}.pie .pt{font-size:6px;font-weight:800;fill:currentColor}.pie .ps{font-size:3.4px;fill:currentColor;opacity:.6}
+.pie .lg{flex:1;display:flex;flex-direction:column;gap:6px;font-size:14px}.lgr{display:flex;align-items:center;gap:8px}
+@media(max-width:360px){.pie{flex-direction:column}}
 .bar{height:8px;background:var(--surface2);border-radius:99px;overflow:hidden}
 .bar i{display:block;height:100%;background:linear-gradient(90deg,var(--sun),var(--pink));border-radius:99px}
 .stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
@@ -542,12 +548,22 @@ function viewContent(){
 function moneyTotals(){let est=0,actual=0;D.budget.forEach(b=>{if(b.parentOnly)return;est+=b.est||0;const a=sget("ba:"+b.key,b.sheetActual);if(a)actual+=a});
   D.slots.forEach(s=>{const a=sget("a:"+s.key,s.sheetActual);if(a)actual+=a});expenses().forEach(e=>actual+=e.amt||0);return{est,actual}}
 function expenses(){return Object.keys(S).filter(k=>k.startsWith("x:")&&S[k].v).map(k=>({id:k,...S[k].v})).sort((a,b)=>(b.at||0)-(a.at||0))}
+const CAT_COL={"Ăn uống":"#ff8a3d","Xăng xe":"#f4c20d","Vé tham quan":"#e8457a","Lưu trú":"#8a63d2","Mua sắm/Quà":"#2bb3a3","Di chuyển":"#3d8bfd","Khác":"#9aa3ad"};
+function catColor(c){return CAT_COL[c]||CAT_COL["Khác"]}
+function dayNum(d){const m=/^(\d{1,2})\/(\d{1,2})/.exec(d||"");return m?(+m[2])*100+(+m[1]):-1}
+function wdName(d){const m=/^(\d{1,2})\/(\d{1,2})/.exec(d||"");if(!m)return "";const w=new Date(2026,+m[2]-1,+m[1]).getDay();return w?"Thứ "+(w+1):"Chủ nhật"}
+function catPie(ex){const by={};let tot=0;ex.forEach(e=>{const c=CATS.includes(e.cat)?e.cat:"Khác";by[c]=(by[c]||0)+(e.amt||0);tot+=e.amt||0});if(!tot)return "";
+  const rows=Object.keys(by).filter(c=>by[c]>0).sort((a,b)=>by[b]-by[a]);const R=15.915,C=100;let off=25,segs="";
+  rows.forEach(c=>{const p=by[c]/tot*C;segs+=`<circle r="${R}" cx="21" cy="21" fill="none" stroke="${catColor(c)}" stroke-width="7" stroke-dasharray="${p.toFixed(3)} ${(C-p).toFixed(3)}" stroke-dashoffset="${off.toFixed(3)}"><title>${esc(c)} ${Math.round(by[c]/tot*100)}%</title></circle>`;off-=p});
+  return `<section class="card"><h3>Chi theo hạng mục</h3><div class="pie"><svg viewBox="0 0 42 42" role="img" aria-label="Biểu đồ tròn chi tiêu theo hạng mục">${segs}<text x="21" y="20" text-anchor="middle" class="pt">${short(tot)}</text><text x="21" y="25.5" text-anchor="middle" class="ps">${ex.length} khoản</text></svg><div class="lg">${rows.map(c=>`<div class="lgr"><i class="cdot" style="background:${catColor(c)}"></i><span class="grow">${esc(c)}</span><b>${Math.round(by[c]/tot*100)}%</b><span class="tiny muted num" style="min-width:64px;text-align:right">${short(by[c])}</span></div>`).join("")}</div></div><p class="tiny muted" style="margin:8px 0 0">Tính trên các khoản đã ghi ở dưới.</p></section>`}
 function viewMoney(){
   const tot=moneyTotals(),pct=Math.min(100,Math.round(tot.actual/D.budgetTotal*100)),ex=expenses();
   let h=`<section class="card stack"><div class="sec-h"><div><div class="tiny muted" style="font-weight:800">ĐÃ CHI</div><h2 class="num">${vnd(tot.actual)}</h2></div><button class="btn pri" data-act="addExpense">${ICO.plus}Ghi chi</button></div>
     <div class="bar"><i style="width:${pct}%"></i></div><div class="stats"><div class="stat"><b>${short(D.budgetTotal)}</b><span>Ngân sách</span></div><div class="stat"><b>${short(tot.actual/(D.people||2))}</b><span>Mỗi người</span></div><div class="stat"><b>${short(D.budgetTotal-tot.actual)}</b><span>Còn lại</span></div></div></section>`;
   if(ex.length){const byDay={};ex.forEach(e=>(byDay[e.day||"Khác"]=byDay[e.day||"Khác"]||[]).push(e));
-    h+=`<section class="card"><h3>Khoản đã ghi</h3>${Object.keys(byDay).map(d=>`<div class="tiny muted" style="font-weight:800;margin-top:8px">${esc(d)} · ${vnd(byDay[d].reduce((a,e)=>a+(e.amt||0),0))}</div>${byDay[d].map(e=>`<button class="li expand" data-act="editExpense" data-arg="${esc(e.id)}"><span class="grow"><b>${esc(e.name)}</b><span class="tiny muted" style="display:block">${esc(e.cat||"")}</span></span><b class="num">${vnd(e.amt)}</b></button>`).join("")}`).join("")}</section>`}
+    h+=catPie(ex);
+    const order=Object.keys(byDay).sort((a,b)=>dayNum(b)-dayNum(a));
+    h+=`<section class="card"><h3>Khoản đã ghi</h3>${order.map(d=>`<div class="dayh"><span class="dd">${esc(d)}</span><span class="grow">${esc(wdName(d))}<span class="tiny" style="display:block;opacity:.8">${byDay[d].length} khoản</span></span><b class="num">${vnd(byDay[d].reduce((a,e)=>a+(e.amt||0),0))}</b></div>${byDay[d].map(e=>`<button class="li expand" data-act="editExpense" data-arg="${esc(e.id)}"><i class="cdot" style="background:${catColor(e.cat)}"></i><span class="grow"><b>${esc(e.name)}</b><span class="tiny muted" style="display:block">${esc(e.cat||"")}</span></span><b class="num">${vnd(e.amt)}</b></button>`).join("")}`).join("")}</section>`}
   h+=`<section class="card"><h3>Các khoản theo kế hoạch</h3><p class="tiny muted" style="margin:2px 0 4px">Tick khi đã trả, sửa số tiền thực tế bên phải.</p>${D.budget.map(b=>{if(b.parentOnly)return `<div class="li"><b class="grow">${esc(b.name)}</b><span class="tiny muted">${esc(b.detail||"")}</span></div>`;
     const a=sget("ba:"+b.key,b.sheetActual),p=sget("bp:"+b.key,b.sheetPaid);
     return `<div class="li${p?" done":""}"${b.isHead?"":' style="padding-left:12px"'}><input type="checkbox" class="tick sq" data-act="paid" data-arg="${esc(b.key)}" ${p?"checked":""} aria-label="Đã trả ${esc(b.name)}"><span class="grow"><span class="t1" style="font-weight:800">${esc(b.name)}</span><span class="tiny muted" style="display:block">${b.detail?esc(b.detail)+" · ":""}dự toán ${short(b.est)}</span></span><input class="money" inputmode="numeric" placeholder="Thực tế" data-act="budgetCost" data-arg="${esc(b.key)}" value="${moneyVal(a)}" aria-label="Thực tế ${esc(b.name)}"></div>`}).join("")}</section>`;
