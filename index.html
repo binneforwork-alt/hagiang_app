@@ -190,7 +190,7 @@ details[open]>summary::after{content:" –"}
 
 <header class="top"><div class="wrap">
   <span class="logo" aria-hidden="true"><svg viewBox="0 0 24 24" fill="#fff"><path d="M2 20l6-10 4 6 3-4 7 8z"/><circle cx="17" cy="6" r="2.4"/></svg></span>
-  <h1>Hà Giang Đến Đây<small>18–23/12/2026 · 2 người</small></h1>
+  <h1>Hà Giang Đến Đây<small>18–23/12/2026 · 2 người · bản 10</small></h1>
   <span class="net" id="net">Có mạng</span>
   <button class="icon-btn" id="gear" aria-label="Cài đặt và đồng bộ"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button>
 </div></header>
@@ -794,7 +794,7 @@ if(window.claude&&window.claude.use){
       if(x.at>(dataRec.fetchedAt||0)+1000){try{setData(JSON.parse(x.aoa),String(x.source||"Google Sheet").replace(/ \(bản chung\)$/,"")+" (bản chung)",x.at)}catch(e){}}else shareSheet()},()=>{})}catch(e){}
   }).catch(()=>{});
 }else{
-  if("serviceWorker" in navigator&&location.protocol.startsWith("http"))navigator.serviceWorker.register("sw.js").catch(()=>{});
+  if("serviceWorker" in navigator&&location.protocol.startsWith("http")){navigator.serviceWorker.register("sw.js",{updateViaCache:"none"}).then(r=>{r.update();document.addEventListener("visibilitychange",()=>{if(!document.hidden)r.update()})}).catch(()=>{});let had=!!navigator.serviceWorker.controller,done=false;navigator.serviceWorker.addEventListener("controllerchange",()=>{if(!had){had=true;return}if(done)return;done=true;const go=()=>location.reload();const f=document.activeElement;if(f&&/INPUT|TEXTAREA|SELECT/.test(f.tagName)){f.addEventListener("blur",go,{once:true})}else go()})}
   if(pref.pubUrl)syncNow(false);
 }
 })();
